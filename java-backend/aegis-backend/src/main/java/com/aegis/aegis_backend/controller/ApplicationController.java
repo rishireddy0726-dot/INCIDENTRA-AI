@@ -78,4 +78,23 @@ public class ApplicationController {
 
         return ResponseEntity.ok(result);
     }
+
+    @PatchMapping("/{applicationId}/api-key")
+    public ResponseEntity<Map<String, Object>> rotateApiKey(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long applicationId) {
+
+        AppUser user = getCurrentUser(jwt);
+
+        if (user.getWorkspace() == null) {
+            throw new IllegalStateException("User workspace is not configured");
+        }
+
+        Map<String, Object> result = applicationService.rotateApiKey(
+                user.getWorkspace().getId(),
+                applicationId
+        );
+
+        return ResponseEntity.ok(result);
+    }
 }

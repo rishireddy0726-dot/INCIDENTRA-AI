@@ -182,6 +182,9 @@ export default function IncidentsPage() {
 
   const [updating, setUpdating] = useState(false)
   const [notice, setNotice] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [newIncident, setNewIncident] = useState({ applicationId: '', title: '', description: '', severity: 'MEDIUM' })
 
   const loadIncidents = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true)
@@ -218,6 +221,57 @@ export default function IncidentsPage() {
       if (showLoader) setLoading(false)
     }
   }, [])
+
+  // Create a manual incident in the authenticated workspace
+  const createIncident = async (event) => {
+    event.preventDefault();
+
+    if (creating) return;
+
+    setCreating(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const response = await authFetch(`${API_BASE}/api/workspace/incidents`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          applicationId: newIncident.applicationId,
+          title: newIncident.title.trim(),
+          description: newIncident.description.trim(),
+          severity: newIncident.severity,
+        }),
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || `Unable to create incident (HTTP ${response.status})`,
+        );
+      }
+
+      setNewIncident({
+        applicationId: "",
+        title: "",
+        description: "",
+        severity: "MEDIUM",
+      });
+
+      setShowCreateForm(false)
+      setNotice(`Incident #${result.id} created successfully.`)
+
+      await loadIncidents(false);
+    } catch (err) {
+      setError(`Incident creation failed: ${err.message}`);
+    } finally {
+      setCreating(false);
+    }
+  };
+
 
   useEffect(() => {
     const initialLoad = window.setTimeout(() => {
@@ -424,14 +478,22 @@ export default function IncidentsPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => loadIncidents()}
-          disabled={loading}
-          className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-white transition hover:border-violet-500 disabled:opacity-50"
-        >
-          <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setShowCreateForm(previous => !previous)}
+            className="rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-violet-500"
+          >
+            {showCreateForm ? 'Close Form' : '+ Create Incident'}
+          </button>
+          <button
+            onClick={() => loadIncidents()}
+            disabled={loading}
+            className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-white transition hover:border-violet-500 disabled:opacity-50"
+          >
+            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -444,6 +506,113 @@ export default function IncidentsPage() {
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">
           {notice}
         </div>
+      )}
+
+      {showCreateForm && (
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
+        <div className="mb-5">
+          <h2 className="text-lg font-semibold text-white">
+            Create New Incident
+          </h2>
+          <p className="mt-1 text-sm text-slate-400">
+            Manually report an incident for an active application in your
+            workspace.
+          </p>
+        </div>
+
+        <form onSubmit={createIncident} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">
+                Application ID
+              </label>
+              <input
+                type="number"
+                min="1"
+                required
+                value={newIncident.applicationId}
+                onChange={(event) =>
+                  setNewIncident((previous) => ({
+                    ...previous,
+                    applicationId: event.target.value,
+                  }))
+                }
+                placeholder="Enter application ID"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-violet-500"
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">
+                Severity
+              </label>
+              <select
+                value={newIncident.severity}
+                onChange={(event) =>
+                  setNewIncident((previous) => ({
+                    ...previous,
+                    severity: event.target.value,
+                  }))
+                }
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-violet-500"
+              >
+                {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm text-slate-300">
+              Incident Title
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={150}
+              value={newIncident.title}
+              onChange={(event) =>
+                setNewIncident((previous) => ({
+                  ...previous,
+                  title: event.target.value,
+                }))
+              }
+              placeholder="Enter incident title"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-violet-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm text-slate-300">
+              Description
+            </label>
+            <textarea
+              required
+              rows={4}
+              value={newIncident.description}
+              onChange={(event) =>
+                setNewIncident((previous) => ({
+                  ...previous,
+                  description: event.target.value,
+                }))
+              }
+              placeholder="Describe what happened..."
+              className="w-full resize-y rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-violet-500"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={creating}
+            className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {creating ? "Creating Incident..." : "+ Create Incident"}
+          </button>
+        </form>
+      </section>
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">

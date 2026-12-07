@@ -46,6 +46,11 @@ public interface LogRepository extends JpaRepository<Log, Long> {
 
     long countByApplicationEntity_Id(Long applicationId);
 
+    long countByApplicationEntity_IdAndLevelInAndTimestampAfter(
+            Long applicationId,
+            List<String> levels,
+            LocalDateTime timestamp);
+
     List<Log> findByApplicationEntity_IdOrderByTimestampDesc(
             Long applicationId);
 }

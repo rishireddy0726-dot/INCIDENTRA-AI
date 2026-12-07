@@ -75,8 +75,9 @@
     restart: unless-stopped
     ports:
       - "5174:80"
+    environment:
+      CAMPUSCONNECT_API_KEY: ${CAMPUSCONNECT_API_KEY}
     depends_on:
       - backend
-
 volumes:
   postgres_data:

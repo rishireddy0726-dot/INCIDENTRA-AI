@@ -45,4 +45,10 @@ public interface IncidentRepository extends JpaRepository<Incident, Long> {
             Long applicationId);
 
     long countByApplicationEntity_Workspace_Id(Long workspaceId);
+
+    Optional<Incident>
+    findFirstByApplicationEntity_IdAndDescriptionIgnoreCaseAndStatusInOrderByCreatedAtDesc(
+            Long applicationId,
+            String description,
+            List<String> statuses);
 }

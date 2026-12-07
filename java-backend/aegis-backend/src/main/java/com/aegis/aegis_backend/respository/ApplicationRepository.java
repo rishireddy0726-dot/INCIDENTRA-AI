@@ -12,4 +12,6 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     Optional<Application> findByApiKeyHash(String apiKeyHash);
 
     boolean existsByNameIgnoreCaseAndWorkspaceId(String name, Long workspaceId);
+
+    Optional<Application> findByIdAndWorkspace_IdAndActiveTrue(Long id, Long workspaceId);
 }

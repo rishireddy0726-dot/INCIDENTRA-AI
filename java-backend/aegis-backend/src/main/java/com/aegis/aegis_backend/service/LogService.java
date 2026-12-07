@@ -139,6 +139,23 @@ public long countAllLogs() {
     }
 
     // FAILURE COUNTS
+
+    public long countRecentFailureEvents(Long applicationId) {
+        if (applicationId == null || applicationId <= 0) {
+            throw new IllegalArgumentException("Invalid application ID");
+        }
+
+        LocalDateTime twoMinutesAgo =
+                LocalDateTime.now(ZoneOffset.UTC).minusMinutes(2);
+
+        return logRepository
+                .countByApplicationEntity_IdAndLevelInAndTimestampAfter(
+                        applicationId,
+                        List.of("WARNING", "ERROR", "CRITICAL"),
+                        twoMinutesAgo
+                );
+    }
+
     public long countApplicationFailures(String application) {
 
         validateApplication(application);

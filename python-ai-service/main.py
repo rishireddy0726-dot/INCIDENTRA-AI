@@ -667,33 +667,26 @@ def analyze_log(log: LogRequest):
         "request failed"
     ]
 
-    if log.failure_count >= 5:
+    if level == "CRITICAL":
 
         rule_anomaly = True
-
-        rule_risk_level = "HIGH"
-
-        reason = (
-            f"Repeated application failures detected: "
-            f"{log.failure_count} failures."
-        )
-
-        recommendation = (
-            "Investigate application instability immediately."
-        )
-
-    elif level == "CRITICAL":
-
-        rule_anomaly = True
-
-        rule_risk_level = "HIGH"
-
+        rule_risk_level = "CRITICAL"
         reason = "Critical application error detected."
-
         recommendation = (
             "Investigate the affected service immediately."
         )
 
+    elif log.failure_count >= 5:
+
+        rule_anomaly = True
+        rule_risk_level = "HIGH"
+        reason = (
+            f"Repeated application failures detected: "
+            f"{log.failure_count} failures."
+        )
+        recommendation = (
+            "Investigate application instability immediately."
+        )
     elif any(
         keyword in message
         for keyword in critical_keywords
@@ -763,14 +756,17 @@ def analyze_log(log: LogRequest):
     except Exception as error:
 
         logger.exception(
-            "Anomaly detection failed for application %s.",
+            "Isolation Forest unavailable for application %s. "
+            "Continuing with rule-based analysis.",
             application
         )
 
-        raise HTTPException(
-            status_code=503,
-            detail="Anomaly detection model is currently unavailable."
-        ) from error
+        ml_analysis = {
+            "available": False,
+            "is_anomaly": False,
+            "prediction": "UNAVAILABLE",
+            "error": "Isolation Forest prediction failed."
+        }
 
     # -------------------------------------------------
     # INTERPRET ML RESULT
@@ -778,7 +774,7 @@ def analyze_log(log: LogRequest):
 
     ml_anomaly = False
 
-    ml_detection_available = True
+    ml_detection_available = bool(ml_analysis.get("available", True))
 
     ml_prediction = ml_analysis.get(
         "prediction"

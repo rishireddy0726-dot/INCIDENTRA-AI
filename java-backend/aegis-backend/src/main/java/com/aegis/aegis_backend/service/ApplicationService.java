@@ -66,6 +66,34 @@ public class ApplicationService {
         return result;
     }
 
+
+    @Transactional
+    public Map<String, Object> rotateApiKey(Long workspaceId, Long applicationId) {
+
+        Application application = applicationRepository.findById(applicationId)
+                .filter(app -> app.getWorkspace() != null
+                        && app.getWorkspace().getId().equals(workspaceId))
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Application not found in this workspace"));
+
+        byte[] randomBytes = new byte[32];
+        secureRandom.nextBytes(randomBytes);
+
+        String apiKey = "inc_" + Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(randomBytes);
+
+        application.setApiKeyHash(hashApiKey(apiKey));
+        applicationRepository.save(application);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", application.getId());
+        result.put("name", application.getName());
+        result.put("api_key", apiKey);
+        result.put("message", "API key rotated successfully.");
+
+        return result;
+    }
     public Application findByApiKey(String apiKey) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalArgumentException("API key is required");

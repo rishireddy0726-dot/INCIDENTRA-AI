@@ -65,20 +65,24 @@ function getStatus(item) {
 
 function AnalyticsPage() {
   const [logs, setLogs] = useState([])
+  const [applications, setApplications] = useState([])
   const [incidents, setIncidents] = useState([])
   const [loading, setLoading] = useState(true)
   const [logError, setLogError] = useState('')
   const [incidentError, setIncidentError] = useState('')
+  const [applicationError, setApplicationError] = useState('')
   const [lastUpdated, setLastUpdated] = useState(null)
 
   const loadAnalytics = useCallback(async () => {
     setLoading(true)
     setLogError('')
     setIncidentError('')
+    setApplicationError('')
 
-    const [logsResult, incidentsResult] = await Promise.allSettled([
-      authFetch(`${API_BASE}/api/logs?page=0&size=200`),
-authFetch(`${API_BASE}/api/incidents?page=0&size=200`),
+    const [logsResult, incidentsResult, applicationsResult] = await Promise.allSettled([
+      authFetch(`${API_BASE}/api/workspace/logs`),
+      authFetch(`${API_BASE}/api/workspace/incidents`),
+      authFetch(`${API_BASE}/api/applications`),
     ])
 
     if (logsResult.status === 'fulfilled') {
@@ -115,6 +119,22 @@ authFetch(`${API_BASE}/api/incidents?page=0&size=200`),
       setIncidents([])
     }
 
+    if (applicationsResult.status === 'fulfilled') {
+      try {
+        if (!applicationsResult.value.ok) {
+          throw new Error(`HTTP ${applicationsResult.value.status}`)
+        }
+
+        const data = await applicationsResult.value.json()
+        setApplications(extractRecords(data, ['content', 'applications', 'data']))
+      } catch (error) {
+        setApplicationError(error.message)
+        setApplications([])
+      }
+    } else {
+      setApplicationError(applicationsResult.reason?.message || 'Unable to connect')
+      setApplications([])
+    }
     setLastUpdated(new Date())
     setLoading(false)
   }, [])
@@ -135,7 +155,6 @@ authFetch(`${API_BASE}/api/incidents?page=0&size=200`),
   }, [loadAnalytics])
 
   const stats = useMemo(() => {
-    const applications = new Set(logs.map(getApplication))
 
     const errors = logs.filter(item =>
       ['ERROR', 'CRITICAL', 'FATAL'].includes(getLevel(item)),
@@ -151,7 +170,7 @@ authFetch(`${API_BASE}/api/incidents?page=0&size=200`),
 
     return {
       totalLogs: logs.length,
-      totalApplications: applications.size,
+      totalApplications: applications.length,
       totalIncidents: incidents.length,
       errorLogs: errors.length,
       warningLogs: warnings.length,
@@ -160,7 +179,7 @@ authFetch(`${API_BASE}/api/incidents?page=0&size=200`),
         item => getStatus(item) === 'OPEN',
       ).length,
     }
-  }, [logs, incidents])
+  }, [logs, incidents, applications])
 
   const dailyData = useMemo(() => {
     const days = []
@@ -316,14 +335,14 @@ authFetch(`${API_BASE}/api/incidents?page=0&size=200`),
         <div className="flex items-center gap-2 text-sm">
           <span
             className={`h-2 w-2 rounded-full ${
-              !logError && !incidentError
+              !logError && !incidentError && !applicationError
                 ? 'bg-emerald-400'
                 : 'bg-rose-400'
             }`}
           />
 
           <span className="text-slate-300">
-            {!logError && !incidentError
+            {!logError && !incidentError && !applicationError
               ? 'Backend data synchronized'
               : 'Some analytics sources unavailable'}
           </span>
@@ -341,6 +360,7 @@ authFetch(`${API_BASE}/api/incidents?page=0&size=200`),
         <div className="space-y-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">
           {logError && <p>Logs API: {logError}</p>}
           {incidentError && <p>Incidents API: {incidentError}</p>}
+          {applicationError && <p>Applications API: {applicationError}</p>}
         </div>
       )}
 
@@ -666,4 +686,3 @@ authFetch(`${API_BASE}/api/incidents?page=0&size=200`),
 }
 
 export default AnalyticsPage
-
