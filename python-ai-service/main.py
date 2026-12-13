@@ -47,7 +47,6 @@ if _configured_model_path:
             "Using the default severity engine."
         )
 
-
 APP_VERSION = "3.0.0"
 
 app = FastAPI(
@@ -700,7 +699,7 @@ def analyze_log(log: LogRequest):
             "Investigate the affected service immediately."
         )
 
-    elif log.failure_count >= 5:
+    elif log.failure_count >= 5 and not any(keyword in message for keyword in critical_keywords):
 
         rule_anomaly = True
         rule_risk_level = "HIGH"
@@ -718,7 +717,7 @@ def analyze_log(log: LogRequest):
 
         rule_anomaly = True
 
-        rule_risk_level = "HIGH"
+        rule_risk_level = "CRITICAL"
 
         reason = (
             "Potentially critical security or infrastructure issue."
@@ -1256,24 +1255,26 @@ def train_severity_model(request: MLTrainingRequest):
 def classify_severity(
     request: SeverityClassificationRequest
 ):
-
     try:
-
         result = severity_engine.predict(
             request.application,
             request.message
         )
 
         if not isinstance(result, dict):
-
             raise ValueError(
                 "Severity model returned an invalid response."
             )
 
+        message = request.message.strip()
+
+        # Explicit CRITICAL designation takes priority.
+        if re.search(r"\bCRITICAL\b", message, re.IGNORECASE):
+            result["predicted_severity"] = "CRITICAL"
+
         return result
 
     except Exception as error:
-
         logger.exception(
             "Severity classification failed."
         )
@@ -1282,7 +1283,6 @@ def classify_severity(
             status_code=503,
             detail="Severity classification model is unavailable."
         ) from error
-
 
 # =====================================================
 # GENERATIVE AI KNOWLEDGE ANSWERS

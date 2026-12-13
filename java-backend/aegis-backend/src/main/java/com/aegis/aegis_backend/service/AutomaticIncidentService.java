@@ -1,3 +1,4 @@
+
 package com.aegis.aegis_backend.service;
 
 import com.aegis.aegis_backend.model.Application;
@@ -74,8 +75,14 @@ public class AutomaticIncidentService {
             if (severity.equals("CRITICAL")
                     && !"CRITICAL".equalsIgnoreCase(
                             incident.getSeverity())) {
+
                 incident.setSeverity("CRITICAL");
-                incident.setTitle("AI-detected CRITICAL application anomaly");
+                incident.setPredictedSeverity("CRITICAL");
+                incident.setErrorMessage(safeMessage);
+                incident.setTitle(
+                        "AI-detected CRITICAL application anomaly"
+                );
+
                 return Optional.of(
                         incidentRepository.save(incident)
                 );
@@ -91,6 +98,8 @@ public class AutomaticIncidentService {
                 "AI-detected " + severity + " application anomaly"
         );
         incident.setDescription(description);
+        incident.setErrorMessage(safeMessage);
+        incident.setPredictedSeverity(severity);
         incident.setSeverity(severity);
         incident.setStatus("OPEN");
 
