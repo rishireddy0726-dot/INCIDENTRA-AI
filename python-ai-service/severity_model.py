@@ -13,7 +13,7 @@ import sklearn
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.svm import LinearSVC
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.metrics import (
     classification_report,
@@ -175,7 +175,14 @@ class SeverityClassificationEngine:
         vectorizer = model.named_steps["tfidf"]
         classifier = model.named_steps["classifier"]
 
-        if not hasattr(vectorizer, "vocabulary_"):
+        if isinstance(vectorizer, FeatureUnion):
+            if not all(
+                hasattr(transformer, "vocabulary_")
+                for _, transformer in vectorizer.transformer_list
+            ):
+                raise ValueError("Combined TF-IDF features are not fitted.")
+
+        elif not hasattr(vectorizer, "vocabulary_"):
 
             raise ValueError(
                 "Saved TF-IDF vectorizer has not been fitted."

@@ -13,6 +13,7 @@ import com.aegis.aegis_backend.model.Application;
 import com.aegis.aegis_backend.respository.AppUserRepository;
 import com.aegis.aegis_backend.respository.ApplicationRepository;
 import com.aegis.aegis_backend.service.ApplicationService;
+import com.aegis.aegis_backend.service.ApplicationIntegrationStatusService;
 
 @RestController
 @RequestMapping("/api/applications")
@@ -21,14 +22,16 @@ public class ApplicationController {
     private final AppUserRepository userRepository;
     private final ApplicationRepository applicationRepository;
     private final ApplicationService applicationService;
+    private final ApplicationIntegrationStatusService integrationStatusService;
 
     public ApplicationController(
             AppUserRepository userRepository,
             ApplicationRepository applicationRepository,
-            ApplicationService applicationService) {
+            ApplicationService applicationService, ApplicationIntegrationStatusService integrationStatusService) {
         this.userRepository = userRepository;
         this.applicationRepository = applicationRepository;
         this.applicationService = applicationService;
+        this.integrationStatusService = integrationStatusService;
     }
 
     private AppUser getCurrentUser(Jwt jwt) {
@@ -65,16 +68,7 @@ public class ApplicationController {
             throw new IllegalStateException("User workspace is not configured");
         }
 
-        List<Map<String, Object>> result =
-                applicationRepository.findByWorkspaceId(user.getWorkspace().getId())
-                        .stream()
-                        .map(app -> Map.<String, Object>of(
-                                "id", app.getId(),
-                                "name", app.getName(),
-                                "active", app.isActive(),
-                                "createdAt", app.getCreatedAt()
-                        ))
-                        .toList();
+        List<Map<String, Object>> result = integrationStatusService.list(user.getWorkspace().getId());
 
         return ResponseEntity.ok(result);
     }

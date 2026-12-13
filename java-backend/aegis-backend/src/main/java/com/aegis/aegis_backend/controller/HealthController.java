@@ -12,7 +12,7 @@ public class HealthController {
     public Map<String, String> healthCheck() {
 
         return Map.of(
-                "application", "AEGIS AI",
+                "application", "INCIDENTRA AI",
                 "status", "RUNNING",
                 "message", "System is healthy"
         );

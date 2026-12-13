@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { motion } from 'framer-motion'
 import { authFetch } from './api'
+import WebsiteMonitoring from './WebsiteMonitoring'
 import './PublicAccess.css'
 const AnomalyDetectionPage = lazy(() => import('./AnomalyDetection'))
 const FailurePredictionPage = lazy(() => import('./FailurePrediction'))
@@ -661,6 +662,133 @@ function RegisteredApplications() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [issuedKey, setIssuedKey] = useState('')
+  const [technology, setTechnology] = useState('Python')
+  const [testBusy, setTestBusy] = useState(false)
+
+  const endpoint = new URL(
+    `${API_BASE || window.location.origin}/api/ingest/logs`,
+    window.location.origin
+  ).href
+
+  const snippets = {
+    Python: `import os
+import requests
+
+response = requests.post(
+    "${endpoint}",
+    headers={
+        "X-API-Key": os.environ["INCIDENTRA_API_KEY"]
+    },
+    json={
+        "level": "INFO",
+        "message": "Application connected successfully"
+    },
+    timeout=10
+)
+response.raise_for_status()
+print(response.status_code)`,
+
+    Java: `import java.net.URI;
+import java.net.http.*;
+import java.time.Duration;
+
+class IncidentraExample {
+    public static void main(String[] args) throws Exception {
+        String key = System.getenv("INCIDENTRA_API_KEY");
+
+        HttpRequest request = HttpRequest.newBuilder()
+            .uri(URI.create("${endpoint}"))
+            .timeout(Duration.ofSeconds(10))
+            .header("Content-Type", "application/json")
+            .header("X-API-Key", key)
+            .POST(HttpRequest.BodyPublishers.ofString(
+                "{\\"level\\":\\"INFO\\",\\"message\\":\\"Application connected successfully\\"}"
+            ))
+            .build();
+
+        var response = HttpClient.newHttpClient()
+            .send(request, HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() >= 400) {
+            throw new RuntimeException("Telemetry request failed");
+        }
+        System.out.println(response.statusCode());
+    }
+}`,
+
+    'Node.js': `async function sendTelemetry() {
+    const response = await fetch("${endpoint}", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-API-Key": process.env.INCIDENTRA_API_KEY
+        },
+        body: JSON.stringify({
+            level: "INFO",
+            message: "Application connected successfully"
+        }),
+        signal: AbortSignal.timeout(10000)
+    });
+
+    if (!response.ok) {
+        throw new Error("Telemetry request failed");
+    }
+    console.log(response.status);
+}
+
+sendTelemetry().catch(console.error);`,
+
+    'REST API': `POST ${endpoint}
+Content-Type: application/json
+X-API-Key: YOUR_APPLICATION_API_KEY
+
+{
+  "level": "INFO",
+  "message": "Application connected successfully"
+}`
+  }
+
+  async function copySnippet() {
+    try {
+      await navigator.clipboard.writeText(snippets[technology])
+      setNotice('Integration code copied.')
+    } catch {
+      setError('Clipboard unavailable. Copy the code manually.')
+    }
+  }
+
+  async function testConnection() {
+    if (!issuedKey || testBusy) return
+    setTestBusy(true)
+    setError('')
+    setNotice('')
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': issuedKey
+        },
+        body: JSON.stringify({
+          level: 'INFO',
+          message: '[INTEGRATION TEST] Customer connection test'
+        }),
+        signal: AbortSignal.timeout(15000)
+      })
+
+      if (!response.ok) {
+        throw new Error(`Connection test failed: HTTP ${response.status}`)
+      }
+
+      setNotice('Test event accepted. Your server integration must still be configured.')
+      await loadRegistered()
+    } catch (err) {
+      setError(err.message || 'Connection test failed.')
+    } finally {
+      setTestBusy(false)
+    }
+  }
 
   const loadRegistered = useCallback(async () => {
     try {
@@ -669,7 +797,7 @@ function RegisteredApplications() {
       if (!Array.isArray(rows)) {
         throw new Error('Unexpected application response.')
       }
-      setRegistered(rows)
+      setRegistered(rows.filter(app => app.integrationType === 'API'))
       setError('')
     } catch (err) {
       setError(err.message || 'Unable to load registered applications.')
@@ -678,7 +806,11 @@ function RegisteredApplications() {
 
   useEffect(() => {
     const timer = window.setTimeout(loadRegistered, 0)
-    return () => window.clearTimeout(timer)
+    const interval = window.setInterval(loadRegistered, 15000)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearInterval(interval)
+    }
   }, [loadRegistered])
 
   async function request(path, method, body) {
@@ -762,8 +894,8 @@ function RegisteredApplications() {
   return (
     <section className="panel apps-panel" style={{ marginBottom: 24 }}>
       <SectionTitle
-        title="Registered applications"
-        subtitle="Connect and manage applications in your own workspace."
+        title="Developer integrations"
+        subtitle="Connect your application server and receive internal telemetry."
         action={
           <button
             className="primary-button"
@@ -835,6 +967,13 @@ function RegisteredApplications() {
           />
 
           <div className="welcome-actions">
+            <button
+              className="secondary-button"
+              disabled={testBusy || busy}
+              onClick={testConnection}
+            >
+              {testBusy ? 'Testing...' : 'Test Connection'}
+            </button>
             <button className="primary-button" onClick={copyKey}>
               Copy API Key
             </button>
@@ -855,7 +994,9 @@ function RegisteredApplications() {
             <tr>
               <th>APPLICATION</th>
               <th>APPLICATION ID</th>
-              <th>STATUS</th>
+              <th>CONNECTION STATUS</th>
+              <th>EVENTS</th>
+              <th>LAST EVENT</th>
               <th>MANAGEMENT</th>
             </tr>
           </thead>
@@ -869,16 +1010,20 @@ function RegisteredApplications() {
                   <td>{app.name ?? app.applicationName}</td>
                   <td>#{id}</td>
                   <td>
-                    {app.active === true
-                      ? 'Active'
-                      : app.active === false
-                        ? 'Inactive'
-                        : 'Registered'}
+                    {({
+                      TELEMETRY_RECEIVED: 'Telemetry Received',
+                      AWAITING_TELEMETRY: 'Awaiting Telemetry',
+                      INACTIVE: 'Inactive'
+                    })[app.connectionStatus] || 'Not assessed'}
                   </td>
+                  <td>{app.totalEvents ?? '—'}</td>
+                  <td>{app.lastEventAt
+                    ? new Date(app.lastEventAt).toLocaleString()
+                    : 'No events yet'}</td>
                   <td>
                     <button
                       className="secondary-button"
-                      disabled={busy || id == null}
+                      disabled={busy || id == null || app.apiKeySupported !== true}
                       onClick={() => rotateKey(id)}
                     >
                       Regenerate Key
@@ -899,11 +1044,37 @@ function RegisteredApplications() {
       </div>
 
       <div style={{ padding: 20 }}>
-        <h3>Connect your application</h3>
+        <h3>Application Integration Wizard</h3>
 
-        <p style={{ margin: '10px 0' }}>
-          Send application events from your server using the following API.
-          Keep your API key in a server-side environment variable.
+        <p style={{ margin: '12px 0' }}>
+          Register an application, securely save its API key,
+          choose your server technology and send your first event.
+        </p>
+
+        <label htmlFor="integration-technology">
+          Select your backend technology
+        </label>
+
+        <select
+          id="integration-technology"
+          className="public-input"
+          value={technology}
+          onChange={event => setTechnology(event.target.value)}
+          style={{ margin: '12px 0', width: '100%' }}
+        >
+          {Object.keys(snippets).map(item => (
+            <option key={item} value={item}>{item}</option>
+          ))}
+        </select>
+
+        <p style={{ marginBottom: 12 }}>
+          {technology === 'Python'
+            ? 'Install requests using pip install requests.'
+            : technology === 'Java'
+              ? 'Use Java 11 or later.'
+              : technology === 'Node.js'
+                ? 'Use Node.js 18 or later.'
+                : 'Use any HTTP client or server-side language.'}
         </p>
 
         <pre style={{
@@ -912,20 +1083,36 @@ function RegisteredApplications() {
           borderRadius: 10,
           overflowX: 'auto',
           whiteSpace: 'pre-wrap'
+        }}>{snippets[technology]}</pre>
+
+        <button
+          className="primary-button"
+          onClick={copySnippet}
+          style={{ marginTop: 12 }}
+        >
+          Copy Integration Code
+        </button>
+
+        <div style={{
+          marginTop: 20,
+          padding: 16,
+          border: '1px solid #334155',
+          borderRadius: 10
         }}>
-{`POST ${API_BASE || window.location.origin}/api/ingest/logs
-Content-Type: application/json
-X-API-Key: YOUR_APPLICATION_API_KEY
-
-{
-  "level": "INFO",
-  "message": "Application connected successfully"
-}`}
-        </pre>
-
-        <p style={{ marginTop: 12 }}>
-          Never expose your application API key in public frontend code.
-        </p>
+          <h4>Secure Integration</h4>
+          <p>
+            Store your API key in the server environment variable
+            INCIDENTRA_API_KEY. Never include it in public frontend code.
+          </p>
+          <p style={{ marginTop: 10 }}>
+            Telemetry Received means events have been recorded.
+            It does not guarantee current application availability.
+          </p>
+          <p style={{ marginTop: 10 }}>
+            For website availability monitoring without source code,
+            use Connect Your Website above.
+          </p>
+        </div>
       </div>
     </section>
   )
@@ -1075,7 +1262,26 @@ function ApplicationsPage() {
         </div>
       </div>
 
-      <RegisteredApplications />
+      <div className="space-y-8">
+  <WebsiteMonitoring />
+
+  <div className="border-t border-slate-700 pt-8">
+    <p className="mb-2 text-xs font-semibold tracking-widest text-cyan-400">
+      DEVELOPER INTEGRATION
+    </p>
+
+    <h2 className="mb-2 text-2xl font-bold text-white">
+      Developer API Integration
+    </h2>
+
+    <p className="mb-6 text-sm text-slate-400">
+      Connect application telemetry using secure API keys
+      for internal logs and deeper incident analysis.
+    </p>
+
+    <RegisteredApplications />
+  </div>
+</div>
 
       <div className="apps-summary">
         <div className="apps-summary-card">
@@ -2374,7 +2580,7 @@ function App() {
                 </div>
               </div>
 
-              {!isPublicDemo && (
+              {!isPublicDemo && profile?.role === 'ADMIN' && (
   <section className="incidentra-demo-card">
     <div className="incidentra-demo-heading">
       <div>

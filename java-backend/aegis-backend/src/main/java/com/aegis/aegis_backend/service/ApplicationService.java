@@ -9,6 +9,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.aegis.aegis_backend.model.Application;
@@ -21,13 +24,15 @@ public class ApplicationService {
 
     private final ApplicationRepository applicationRepository;
     private final WorkspaceRepository workspaceRepository;
+    private final JdbcTemplate jdbc;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public ApplicationService(
             ApplicationRepository applicationRepository,
-            WorkspaceRepository workspaceRepository) {
+            WorkspaceRepository workspaceRepository, JdbcTemplate jdbc) {
         this.applicationRepository = applicationRepository;
         this.workspaceRepository = workspaceRepository;
+        this.jdbc = jdbc;
     }
 
     @Transactional
@@ -76,6 +81,18 @@ public class ApplicationService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Application not found in this workspace"));
 
+        if (isWebsiteOnlyApplication(application.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Website-only applications do not support telemetry API keys");
+        }
+
+        if (!application.isActive()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Inactive applications cannot rotate API keys");
+        }
+
         byte[] randomBytes = new byte[32];
         secureRandom.nextBytes(randomBytes);
 
@@ -101,7 +118,18 @@ public class ApplicationService {
 
         return applicationRepository.findByApiKeyHash(hashApiKey(apiKey))
                 .filter(Application::isActive)
+                .filter(app -> !isWebsiteOnlyApplication(app.getId()))
                 .orElseThrow(() -> new IllegalArgumentException("Invalid application API key"));
+    }
+
+    private boolean isWebsiteOnlyApplication(Long applicationId) {
+        Boolean exists = jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM website_monitors WHERE application_id = ?)",
+                Boolean.class,
+                applicationId
+        );
+
+        return Boolean.TRUE.equals(exists);
     }
 
     private String hashApiKey(String apiKey) {
